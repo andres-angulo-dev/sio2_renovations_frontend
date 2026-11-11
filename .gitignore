@@ -46,15 +46,5 @@ app.*.map.json
 /android/app/release
 google-chrome-stable_current_amd64.deb
 
-# Claude & AI workflow
-.claude/
-.planning/
-.gstack/
-tasks/
-graphify-out/
-**/RESEARCH.md
-**/VERIFICATION.md
-**/CODEMAPS/
-docs/technical/
+# Local environment
 build/web/assets/local.env
-CLAUDE.md
