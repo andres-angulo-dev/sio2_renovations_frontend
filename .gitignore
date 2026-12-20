@@ -48,3 +48,6 @@ google-chrome-stable_current_amd64.deb
 
 # Local environment
 build/web/assets/local.env
+
+# Editor recovery files (nano writes <name>.save, may hold secrets)
+*.save
