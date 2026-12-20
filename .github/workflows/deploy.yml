@@ -1,0 +1,116 @@
+name: Build and deploy site
+
+# Every push to main builds the Flutter web bundle and deploys it to the live
+# site. Article updates arrive the same way: the hub commits
+# lib/data/articles_data.dart here, and that push triggers this workflow.
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+# Least privilege: this workflow only reads the repository.
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Two runs must never upload to the live site at the same time: a newer run
+    # waits for the previous one instead of interleaving files on the server.
+    concurrency:
+      group: deploy-www
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          # Pinned, and stored in this repo, so rebuilding any past commit uses
+          # the Flutter version of that commit (pubspec.lock pins the packages).
+          # An unpinned 'stable' channel drifted and broke the build (Aug 2026).
+          flutter-version: '3.38.7'
+          channel: 'stable'
+          cache: true
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Create local.env
+        # Security: secrets go through env variables, not ${{ }} inside the
+        # script, so a value can never be interpreted as shell code.
+        env:
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          PARTNER_BACKEND_API_URL: ${{ secrets.PARTNER_BACKEND_API_URL }}
+          CUSTOMER_BACKEND_API_URL: ${{ secrets.CUSTOMER_BACKEND_API_URL }}
+        run: |
+          # A missing secret would ship a site without map or contact form.
+          for name in GOOGLE_MAPS_API_KEY PARTNER_BACKEND_API_URL CUSTOMER_BACKEND_API_URL; do
+            [ -n "${!name}" ] || { echo "ERROR: secret $name is not set in this repository" >&2; exit 1; }
+          done
+          {
+            printf 'GOOGLE_MAPS_API_KEY=%s\n' "$GOOGLE_MAPS_API_KEY"
+            printf 'PARTNER_BACKEND_API_URL=%s\n' "$PARTNER_BACKEND_API_URL"
+            printf 'CUSTOMER_BACKEND_API_URL=%s\n' "$CUSTOMER_BACKEND_API_URL"
+          } > local.env
+
+      - name: Build Flutter web
+        # Single source of truth: build.sh (clean + build + sitemap), the same
+        # script used for a local build.
+        run: bash build.sh
+
+      - name: Cache-bust main.dart.js
+        run: bash cache-bust.sh build/web
+
+      - name: Keep the build (90 days)
+        # The exact bundle sent to the server, to redeploy a previous version
+        # without rebuilding. local.env is left out: this repository is public.
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-build-${{ github.sha }}
+          path: |
+            build/web
+            !build/web/assets/local.env
+          # .last_build_id and .htaccess start with a dot.
+          include-hidden-files: true
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Skip if a newer commit is on main
+        # A queued run must not overwrite the site with an older build: when a
+        # newer commit exists, its own run will deploy it.
+        id: latest
+        if: github.ref == 'refs/heads/main'
+        run: |
+          head="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::notice::Superseded by a newer commit on main, not deploying this build."
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install lftp
+        if: steps.latest.outputs.superseded != 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      - name: Deploy to www.sio2renovations.com (SFTP)
+        if: steps.latest.outputs.superseded != 'true'
+        env:
+          FTP_HOST: ftp.cluster121.hosting.ovh.net
+          FTP_USER: ${{ secrets.FTP_USER }}
+          # Security: read by `lftp --env-password`, never on a command line;
+          # GitHub masks secret values in the (public) run log.
+          LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          # Pinned OVH host keys: an unknown or changed key aborts the upload.
+          FTP_KNOWN_HOSTS: ${{ github.workspace }}/scripts/deploy/ovh-known-hosts
+          FTP_REMOTE_DIR: www
+          SITE_URL: https://www.sio2renovations.com
+          # Fail-safe: anything but the exact string "false" (including an unset
+          # variable) is a dry run that uploads nothing.
+          FTP_DRY_RUN: ${{ vars.FTP_DRY_RUN }}
+        run: bash scripts/deploy/deploy-site.sh build/web
