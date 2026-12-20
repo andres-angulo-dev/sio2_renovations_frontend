@@ -78,9 +78,8 @@ done
 # Case-sensitive: an upper-case extension (photo.PNG) falls in the code pass and
 # is simply re-sent on every deploy, which is safe.
 MEDIA_RX='\.(webp|png|jpe?g|gif|ico|svg|riv|ttf|otf|woff2?|mp4|webm)$'
-# "--include '/$'" keeps directories in the media pass: lftp also matches
-# directory names (with a trailing slash) against --include.
-MEDIA_PASS="--ignore-time --include '/\$' --include '$MEDIA_RX'"
+# lftp still walks into sub-folders when --include is set (tested, lftp 4.9.2).
+MEDIA_PASS="--ignore-time --include '$MEDIA_RX'"
 CODE_PASS="--exclude '$MEDIA_RX'$EXCLUDES"
 
 LFTP_SCRIPT="$(mktemp)"
