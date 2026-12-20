@@ -7,9 +7,10 @@ on:
   push:
     branches:
       - main
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
+    # No paths-ignore on purpose: a run skips its upload when a newer commit is
+    # on main (see "Skip if a newer commit is on main"), so that newer commit
+    # MUST start its own run, even if it only touches a README. Otherwise the
+    # site would stay on the old version with every run green.
   workflow_dispatch:
 
 # Least privilege: this workflow only reads the repository.
