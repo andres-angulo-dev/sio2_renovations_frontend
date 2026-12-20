@@ -13,8 +13,8 @@
 # flutter_bootstrap.js and index.html. The build id is read from
 # <web_dir>/.last_build_id, written by `flutter build web`.
 #
-# Shared by sync-build-to-desktop.sh (manual FileZilla path) and the hub CI
-# deploy step, so the patch exists in one place only.
+# Used by this repo's deploy workflow (.github/workflows/deploy.yml) and by any
+# manual upload path, so the patch exists in one place only.
 #
 # Guarded: aborts if the expected patterns are not found exactly once (e.g. after
 # a Flutter upgrade changes the generated files, or if the bundle was already
