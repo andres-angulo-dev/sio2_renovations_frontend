@@ -53,12 +53,14 @@ SAFE='^[A-Za-z0-9._-]+$'
 
 # The bundle must be complete: without local.env the live app loses its Google
 # Maps key and backend URLs; without the build id the post-deploy check is blind.
-for f in "${ENTRY_FILES[@]}" main.dart.js assets/local.env .last_build_id; do
+for f in "${ENTRY_FILES[@]}" main.dart.js assets/local.env; do
   [[ -s "$WEB_DIR/$f" ]] || { echo "ERROR: $WEB_DIR/$f missing or empty — incomplete build" >&2; exit 1; }
 done
-BUILD_ID="$(cut -c1-8 "$WEB_DIR/.last_build_id")"
-grep -q "main.dart.js?v=$BUILD_ID" "$WEB_DIR/index.html" \
-  || { echo "ERROR: index.html is not cache-busted with ?v=$BUILD_ID — run cache-bust.sh first" >&2; exit 1; }
+# The build id is the one cache-bust.sh wrote in index.html (also right for an older build
+# that is sent again to go back to a previous version)
+BUILD_ID="$(sed -nE 's/.*main\.dart\.js\?v=([0-9a-f]{8}).*/\1/p' "$WEB_DIR/index.html" | head -1)"
+[[ -n "$BUILD_ID" ]] \
+  || { echo "ERROR: index.html is not cache-busted — run cache-bust.sh first" >&2; exit 1; }
 
 echo "== Deploy $WEB_DIR → sftp://$FTP_HOST/$REMOTE_DIR (build $BUILD_ID, dry-run: $DRY_RUN)"
 

@@ -10,8 +10,9 @@
 # download. Keep this step at least until those cache entries expire (~August 2027).
 #
 # What: appends ?v=<build id> to the main.dart.js references in
-# flutter_bootstrap.js and index.html. The build id is read from
-# <web_dir>/.last_build_id, written by `flutter build web`.
+# flutter_bootstrap.js and index.html. The build id is the start of the SHA-256 of
+# main.dart.js: it changes when the code changes, and only then. Do not use the
+# .last_build_id of `flutter build web`: it stays the same from one version to the next.
 #
 # Used by this repo's deploy workflow (.github/workflows/deploy.yml) and by any
 # manual upload path, so the patch exists in one place only.
@@ -25,12 +26,11 @@ set -euo pipefail
 WEB_DIR="${1:?usage: cache-bust.sh <web_dir>}"
 BOOTSTRAP="$WEB_DIR/flutter_bootstrap.js"
 INDEX="$WEB_DIR/index.html"
-BUILD_ID_FILE="$WEB_DIR/.last_build_id"
+MAIN_JS="$WEB_DIR/main.dart.js"
 
-# 1. Read the build id (first 8 chars are enough to be unique per build)
-[[ -f "$BUILD_ID_FILE" ]] || { echo "ERROR: $BUILD_ID_FILE not found" >&2; exit 1; }
-BUILD_ID="$(cut -c1-8 "$BUILD_ID_FILE")"
-[[ -n "$BUILD_ID" ]] || { echo "ERROR: could not read build id from $BUILD_ID_FILE" >&2; exit 1; }
+# 1. Compute the build id (first 8 characters are enough to tell versions apart)
+[[ -s "$MAIN_JS" ]] || { echo "ERROR: $MAIN_JS not found or empty" >&2; exit 1; }
+BUILD_ID="$(sha256sum "$MAIN_JS" | cut -c1-8)"
 echo "-- cache-busting main.dart.js with ?v=$BUILD_ID"
 
 # 2. Each pattern must appear exactly once before patching
