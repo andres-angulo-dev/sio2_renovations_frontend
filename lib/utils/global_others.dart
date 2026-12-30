@@ -34,7 +34,7 @@ class GlobalPersonalData {
   // DPO
   static const String dpoGender = 'M';
   static const String dpoName = 'Alexander Angulo Hernandez';
-  static const String dpoEmail = 'contact@sio2-renovations.com';
+  static const String dpoEmail = 'contact@sio2renovations.com';
   static const String dpoPhone = '+(33) 7 56 88 87 01';
   // Insurance
   static const String insurerName = 'APRIL ASSURANCE';              

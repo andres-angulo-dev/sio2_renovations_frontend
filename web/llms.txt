@@ -6,7 +6,7 @@
 
 - **Type:** General Building Contractor (Entreprise Générale du Bâtiment)
 - **Specialty:** Full-scope interior and exterior renovation — all trades
-- **Location:** 3 ter Avenue Théodore Rousseau, 75016 Paris, France
+- **Location:** 31 Avenue de Ségur, 75007 Paris, France
 - **Language:** French (fr-FR)
 - **Main website:** https://www.sio2renovations.com/
 - **Hub URL:** https://hub.sio2renovations.com/
@@ -33,7 +33,7 @@
 
 ## Locations
 
-- **Headquarters:** 3 ter Avenue Théodore Rousseau, 75016 Paris, France
+- **Headquarters:** 31 Avenue de Ségur, 75007 Paris, France
 - **Country:** FR
 
 ## Contact
