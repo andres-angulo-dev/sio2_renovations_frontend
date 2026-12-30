@@ -35,6 +35,7 @@ class PartnersScreenState extends State<PartnersScreen> {
   String currenSubItem = 'Partenaires';
   bool _isSending = false; // Manages the loading state in the UI (e.g. disabling the button, showing a loading indicator)
   final ValueNotifier<bool> _isMessageSendingValidated = ValueNotifier(false); // Give the information if the message was sent (true/false) to the child. Syntax allows the variable to be reactive to any state changes for updates in the children
+  final ValueNotifier<String?> _sendingError = ValueNotifier(null); // Reason shown in the popup when the message was not sent, null otherwise
   bool _hasAcceptedConditions = false;
   bool _showConsentError = false;
   bool _showTitleScreen = false;
@@ -97,6 +98,8 @@ class PartnersScreenState extends State<PartnersScreen> {
     // If there is an error, the message does not send
     if (inputInvalid) return; 
 
+    _sendingError.value = null; // Forget the failure of a previous attempt
+
     // Open the popup to validate the captcha and send the message
     await _showSuccessPopup();
 
@@ -121,11 +124,11 @@ class PartnersScreenState extends State<PartnersScreen> {
           setIsSending: (value) {
             setState(() => _isSending = value);
           },
+          sendingError: _sendingError, // Inform the child if it must display a failure
           isMessageSendingValidated: _isMessageSendingValidated, // Inform the child if he can display the success animation
           launchSendingMessage: () async {
             await ContactFormService.submitContactForm(
               formKey: _formKey,
-              context: context,
               lastNameController: _lastNameController,
               firstNameController: _firstNameController,
               companyController: _companyController,
@@ -138,6 +141,7 @@ class PartnersScreenState extends State<PartnersScreen> {
               setMessageSendingValidated: (value) {
                 _isMessageSendingValidated.value = value;
               },
+              onError: (message) => _sendingError.value = message,
             );
           },
         );

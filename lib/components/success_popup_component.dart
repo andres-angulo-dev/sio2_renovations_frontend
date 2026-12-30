@@ -1,11 +1,11 @@
 // Is called by ContactScreen and PartnersScreen. And it allows to call the ContactFormService (API) with callback launchSendingMessage
 // Design : more personalized with SliderCaptcha and animation success
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 import 'package:slider_captcha/slider_captcha.dart';
 import '../widgets/my_captcha_widget.dart';
 import '../widgets/my_dot_loader_widget.dart';
+import '../widgets/sending_error_widget.dart';
 import '../utils/global_colors.dart';
 import '../utils/global_others.dart';
 import '../utils/global_screen_sizes.dart';
@@ -15,6 +15,7 @@ class SuccessPopupComponent extends StatefulWidget {
   final VoidCallback? launchSendingMessage; // Callback to call ContactFormService (API)
   final Function(bool) setIsSending;
   final ValueNotifier<bool> isMessageSendingValidated;
+  final ValueNotifier<String?> sendingError; // Reason of the failure to show the visitor, null as long as there is none
   
   const SuccessPopupComponent({
     super.key, 
@@ -22,6 +23,7 @@ class SuccessPopupComponent extends StatefulWidget {
     this.launchSendingMessage,
     required this.setIsSending,
     required this.isMessageSendingValidated,
+    required this.sendingError,
   });
 
   @override
@@ -33,34 +35,29 @@ class SuccessPopupComponentState extends State<SuccessPopupComponent> {
   final SliderController _captchaController = SliderController(); 
   bool _isCaptchaValidated = false; // Successfully solves the puzzle
   bool _hasTriedCaptcha = false;  // Interacts with the slider (even if incorrect)
-  Timer? _autoCloseTimer;
-  final ValueNotifier<bool> _hasTimeOut = ValueNotifier(false);
 
-
-  void _startAutoCloseTimer() {
-    _autoCloseTimer = Timer(const Duration(seconds: 15), () {
-      if (!widget.isMessageSendingValidated.value) {
-        _hasTimeOut.value = true;
-        Future.delayed(const Duration(seconds: 3), () {
-          if (mounted) {
-            Navigator.of(context).pop(false);
-          }
-        });
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _autoCloseTimer?.cancel();
-    super.dispose();
-  }    
-   
   @override
   Widget build(BuildContext context) {
     final maxWidth = GlobalScreenSizes.screenWidth(context) * 0.5;
     bool isMobile = GlobalScreenSizes.isMobileScreen(context);
     
+    return ValueListenableBuilder<String?>(
+      valueListenable: widget.sendingError,
+      builder: (context, errorMessage, _) {
+        // The failure replaces the loader and stays until the visitor closes it
+        if (errorMessage != null) {
+          return SendingErrorWidget(
+            message: errorMessage,
+            onClose: () => Navigator.of(context).pop(false), // The form stays filled in
+          );
+        }
+        return _buildDialog(context, maxWidth, isMobile);
+      },
+    );
+  }
+
+  // Captcha, then waiting for the API, then success
+  Widget _buildDialog(BuildContext context, double maxWidth, bool isMobile) {
     return Dialog(
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16.0),
@@ -91,7 +88,6 @@ class SuccessPopupComponentState extends State<SuccessPopupComponent> {
                     // When the captcha is validated it returns true and allows calling ContactFormService.submitContactForm in the parent ContactScreen
                     if (value) {
                       widget.launchSendingMessage?.call();
-                      _startAutoCloseTimer();
                     } 
                   },
                   onCaptchaAttempted: () { // The child returns TRUE if an attempt has been made
@@ -206,11 +202,9 @@ class SuccessPopupComponentState extends State<SuccessPopupComponent> {
                         ],
                       )
                     ); 
-                  // API connection (waiting/failure) 
+                  // API connection (waiting)
                   } else if (_isCaptchaValidated && !validated) {
-                    return DotLoaderWidget(
-                      hasTimeOut: _hasTimeOut,
-                    );
+                    return const DotLoaderWidget();
                   } else {
                     return SizedBox.shrink();
                   }

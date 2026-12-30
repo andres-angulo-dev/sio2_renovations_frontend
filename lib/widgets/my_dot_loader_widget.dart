@@ -7,10 +7,7 @@ import '../utils/global_colors.dart';
 import '../utils/global_screen_sizes.dart';
 
 class DotLoaderWidget extends StatefulWidget {
-  final ValueNotifier<bool> hasTimeOut;
-
   const DotLoaderWidget({
-    required this.hasTimeOut,
     super.key,
   });
 
@@ -89,46 +86,25 @@ class DotLoaderWidgetState extends State<DotLoaderWidget> with SingleTickerProvi
   Widget build(BuildContext context) {
     final bool isMobile = GlobalScreenSizes.isMobileScreen(context);
     
-    return ValueListenableBuilder<bool>(
-      valueListenable: widget.hasTimeOut, 
-      builder: (context, hasTimeout, _) {
-        return Container(
-          constraints: BoxConstraints(maxHeight: isMobile ? 350.0 : 450.0),
-          child: Column(
+    return Container(
+      constraints: BoxConstraints(maxHeight: isMobile ? 350.0 : 450.0),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              // Waiting
-              if (!hasTimeout) ...[
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(4, buildDot),
-                ),
-                const SizedBox(height: 16.0),
-                Text(
-                  'Envoi du message en cours...',
-                  style: TextStyle(
-                    fontSize: 16.0,
-                    color: Colors.grey.shade600,
-                  ),
-                ),
-              // Failure
-              ] else ...[
-                SizedBox(
-                  width: GlobalScreenSizes.screenWidth(context) * 0.5,
-                  child: Text(
-                    'Une erreur s’est produite...\nVeuillez tenter à nouveau dans quelques instants.',
-                    style: TextStyle(
-                      fontSize: 16.0,
-                      color: Colors.grey.shade600,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ]
-            ],
+            children: List.generate(4, buildDot),
           ),
-        ); 
-      }
+          const SizedBox(height: 16.0),
+          Text(
+            'Envoi du message en cours...',
+            style: TextStyle(
+              fontSize: 16.0,
+              color: Colors.grey.shade600,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -6,6 +6,7 @@ import 'package:get_thumbnail_video/index.dart';
 import 'package:get_thumbnail_video/video_thumbnail.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
+import '../services/photo_reducer_service.dart';
 import '../utils/global_screen_sizes.dart';
 import '../utils/global_colors.dart';
 
@@ -25,7 +26,10 @@ class FilesPickerWidgetState extends State<FilesPickerWidget> {
   final List<PickedFile> _selectedFiles = [];
   final ImagePicker _picker = ImagePicker();
   final double _imageSize = 90.0;
-  final double limitSizeFile = 4.5; // 4.5MB size limit not to be exceeded, imposed by Vercel
+  final double limitSizeFile = 4.2; // Total size in MB. Vercel refuses a request over 4.5 MB, form fields and separators included
+  final int _maxPhotoSide = 1920; // Photos are reduced to this many pixels on their longest side: enough to judge a room, about ten times lighter
+  final double _photoQuality = 0.8; // JPEG quality of the reduced photos (0 to 1)
+  String get _limitLabel => '${limitSizeFile.toString().replaceAll('.', ',')} Mo';
   double _currentTotalBytes = 0.0;
   int _sizeInBytes = 0;
   bool _isHovered = false;
@@ -89,15 +93,21 @@ class FilesPickerWidgetState extends State<FilesPickerWidget> {
     return uint8list;
   }
 
+  // Kinds of photos worth reducing, recognised by their extension
+  bool _isReduciblePhoto(String name) => RegExp(r'\.(jpe?g|png|webp|heic|heif|avif|bmp)$', caseSensitive: false).hasMatch(name);
+
   //Function to select files(images, videos...) for WEB
   Future<void> _pickMediasWeb() async {
     final List<XFile> medias = await _picker.pickMultipleMedia();
   
     if (medias.isNotEmpty) {
       // Browse the new medias
-      for (var media in medias) {
+      for (final original in medias) {
+        // Videos and animated GIFs are sent as they are
+        final media = _isReduciblePhoto(original.name) ? await reducePhoto(original, maxSide: _maxPhotoSide, quality: _photoQuality) : original;
         final isVideo = kIsWeb ? media.name.toLowerCase().endsWith('.mp4') || media.name.toLowerCase().endsWith('.mov') || media.name.toLowerCase().endsWith('m4v') : media.mimeType?.startsWith('video/') ?? false; // We detect if it's a video
         _sizeInBytes = await media.length(); // Calculate the file size
+        if (!mounted) return; // The visitor left the page while the photos were being reduced
         // if (!isVideo) continue; // We're ignoring the images here
 
         // Check if adding this file exceeds the limit
@@ -107,6 +117,7 @@ class FilesPickerWidgetState extends State<FilesPickerWidget> {
           if (isVideo) {
             thumb = await generateVideoThumbnail(media.path);
           } 
+          if (!mounted) return;
 
           setState(() {
             _selectedFiles.add(PickedFile(media, _sizeInBytes, isVideo, thumbnail: thumb)); // Adding file
@@ -120,7 +131,7 @@ class FilesPickerWidgetState extends State<FilesPickerWidget> {
 
           // Display a message if the limit is exceeded
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('⚠️ An error has occurred : the file ${media.name} exceeds the maximum size of ${limitSizeFile}MB')),
+            SnackBar(content: Text('« ${media.name} » n’a pas été ajouté : la taille totale des fichiers ne peut pas dépasser $_limitLabel.')),
           );
         }
       }
@@ -130,7 +141,7 @@ class FilesPickerWidgetState extends State<FilesPickerWidget> {
 
   //Function to select files(images, videos...) for MOBILE
   Future<void> _pickMediasMobile({required bool isVideo, required ImageSource source}) async {
-    final XFile? media = isVideo ? await _picker.pickVideo(source: source) : await _picker.pickImage(source: source);
+    final XFile? media = isVideo ? await _picker.pickVideo(source: source) : await _picker.pickImage(source: source, maxWidth: _maxPhotoSide.toDouble(), maxHeight: _maxPhotoSide.toDouble(), imageQuality: (_photoQuality * 100).round());
 
     if (media == null) return;
 
@@ -138,7 +149,7 @@ class FilesPickerWidgetState extends State<FilesPickerWidget> {
     _sizeInBytes = await savedFile.length(); // Calculate the file size
 
         // Check if adding this file exceeds the limit
-        if ((_currentTotalBytes + _sizeInBytes) <= 4.5 * (1024 * 1024)) {
+        if ((_currentTotalBytes + _sizeInBytes) <= limitSizeFile * (1024 * 1024)) {
           Uint8List? thumb;
 
           if (isVideo) {
@@ -157,7 +168,7 @@ class FilesPickerWidgetState extends State<FilesPickerWidget> {
 
           // Display a message if the limit is exceeded
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('⚠️ An error has occurred : the file ${media.name} exceeds the maximum size of ${limitSizeFile}MB')),
+            SnackBar(content: Text('« ${media.name} » n’a pas été ajouté : la taille totale des fichiers ne peut pas dépasser $_limitLabel.')),
           );
         }
 
@@ -399,10 +410,14 @@ class FilesPickerWidgetState extends State<FilesPickerWidget> {
                                         scale: isHovered ? 1.3 : 1.0,
                                         duration: const Duration(milliseconds: 200),
                                         child: GestureDetector(
-                                          onTap: () => setState(() { 
-                                            _selectedFiles.remove(filePicked);
-                                            _currentTotalBytes -= filePicked.size; 
-                                          }),
+                                          onTap: () {
+                                            setState(() {
+                                              _selectedFiles.remove(filePicked);
+                                              _currentTotalBytes -= filePicked.size;
+                                            });
+                                            // Without this the form would still send the removed file
+                                            widget.onFilesSelected?.call(_selectedFiles);
+                                          },
                                           child: const Icon(
                                             Icons.close,
                                             color: Colors.red
@@ -447,7 +462,7 @@ class FilesPickerWidgetState extends State<FilesPickerWidget> {
         ],
         if (_selectedFiles.isNotEmpty) ...[
         const SizedBox(height: 15.0),
-        Text('La taille total maximum autorisée est ${limitSizeFile}Mo : actuellement ${(_currentTotalBytes / (1024 * 1024)).toStringAsFixed(2)}Mo'),
+        Text('La taille total maximum autorisée est de $_limitLabel : actuellement ${(_currentTotalBytes / (1024 * 1024)).toStringAsFixed(2).replaceAll('.', ',')} Mo'),
         const SizedBox(height: 24.0),
         ]
       ],
